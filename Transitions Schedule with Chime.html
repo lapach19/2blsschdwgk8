@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Schedule Widget</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --accent: #38bdf8;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .widget-card {
+      background-color: var(--card-bg);
+      border-radius: 16px;
+      padding: 24px;
+      width: 320px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+      text-align: center;
+      border: 1px solid #334155;
+    }
+    .day-badge {
+      text-transform: uppercase;
+      font-size: 0.75rem;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .period-title {
+      font-size: 1.75rem;
+      font-weight: 800;
+      margin: 4px 0;
+    }
+    .timer {
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin: 12px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .details {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .alarm-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      background: #0f172a;
+      padding: 8px 12px;
+      border-radius: 20px;
+      width: fit-content;
+    }
+    .btn-test {
+      background: var(--accent);
+      color: #0f172a;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .btn-test:hover {
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+
+<div class="widget-card">
+  <div class="day-badge" id="day-display">---</div>
+  <div class="period-title" id="period-display">Loading...</div>
+  <div class="timer" id="timer-display">00:00</div>
+  <div class="details" id="details-display">---</div>
+  
+  <div class="controls">
+    <label class="alarm-toggle">
+      <input type="checkbox" id="alarm-checkbox">
+      <span>🔔 Play transition chime</span>
+    </label>
+    <button class="btn-test" onclick="enableAndTestAudio()">Enable Audio / Test Chime</button>
+  </div>
+</div>
+
+<script>
+  const schedules = {
+    standard: [
+      { name: "1st Period", start: "08:45", end: "09:32" },
+      { name: "2nd Period", start: "09:35", end: "10:22" },
+      { name: "3rd Period", start: "10:25", end: "11:12" },
+      { name: "4th Period", start: "11:15", end: "12:02" },
+      { name: "5th Period", start: "12:05", end: "12:52" },
+      { name: "Lunch",      start: "12:54", end: "13:24" },
+      { name: "6th Period", start: "13:26", end: "14:13" },
+      { name: "7th Period", start: "14:15", end: "15:04" }
+    ],
+    wednesday: [
+      { name: "1st Period", start: "08:45", end: "09:24" },
+      { name: "2nd Period", start: "09:27", end: "10:05" },
+      { name: "3rd Period", start: "10:08", end: "10:46" },
+      { name: "4th Period", start: "10:49", end: "11:27" },
+      { name: "5th Period", start: "11:30", end: "12:08" },
+      { name: "6th Period", start: "12:11", end: "12:49" },
+      { name: "Lunch",      start: "12:50", end: "13:20" },
+      { name: "7th Period", start: "13:22", end: "14:00" }
+    ]
+  };
+
+  let audioCtx = null;
+  let lastPeriod = "";
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playChime() {
+    initAudio();
+    if (!audioCtx) return;
+
+    // 4-note melodic chime (E4 -> G#4 -> B4 -> E5)
+    const notes = [329.63, 415.30, 493.88, 659.25];
+    const startTime = audioCtx.currentTime;
+
+    notes.forEach((freq, index) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, startTime + (index * 0.45));
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      const noteStart = startTime + (index * 0.45);
+      gain.gain.setValueAtTime(0, noteStart);
+      gain.gain.linearRampToValueAtTime(0.2, noteStart + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 1.8);
+
+      osc.start(noteStart);
+      osc.stop(noteStart + 1.8);
+    });
+  }
+
+  function enableAndTestAudio() {
+    document.getElementById("alarm-checkbox").checked = true;
+    playChime();
+  }
+
+  function parseTime(timeStr) {
+    const [hrs, mins] = timeStr.split(":").map(Number);
+    const date = new Date();
+    date.setHours(hrs, mins, 0, 0);
+    return date;
+  }
+
+  function updateWidget() {
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    
+    document.getElementById("day-display").innerText = days[dayOfWeek];
+
+    if (dayOfWeek === 0 || dayOfWeek === 6) {
+      document.getElementById("period-display").innerText = "Weekend";
+      document.getElementById("timer-display").innerText = "--:--";
+      document.getElementById("details-display").innerText = "No classes scheduled today";
+      return;
+    }
+
+    const todaySchedule = (dayOfWeek === 3) ? schedules.wednesday : schedules.standard;
+    let currentEvent = null;
+    let nextEvent = null;
+
+    for (let i = 0; i < todaySchedule.length; i++) {
+      const start = parseTime(todaySchedule[i].start);
+      const end = parseTime(todaySchedule[i].end);
+
+      if (now >= start && now <= end) {
+        currentEvent = { ...todaySchedule[i], type: "active", targetTime: end };
+        break;
+      } else if (now < start) {
+        nextEvent = { ...todaySchedule[i], type: "upcoming", targetTime: start };
+        break;
+      }
+    }
+
+    const alarmEnabled = document.getElementById("alarm-checkbox").checked;
+
+    if (currentEvent) {
+      if (lastPeriod !== currentEvent.name) {
+        if (lastPeriod !== "" && alarmEnabled) {
+          playChime();
+        }
+        lastPeriod = currentEvent.name;
+      }
+
+      const diff = Math.floor((currentEvent.targetTime - now) / 1000);
+      const mins = String(Math.floor(diff / 60)).padStart(2, "0");
+      const secs = String(diff % 60).padStart(2, "0");
+
+      document.getElementById("period-display").innerText = currentEvent.name;
+      document.getElementById("timer-display").innerText = `${mins}:${secs}`;
+      document.getElementById("details-display").innerText = "Remaining in period";
+    } else if (nextEvent) {
+      if (lastPeriod !== "Passing / Break") {
+        if (lastPeriod !== "" && alarmEnabled) {
+          playChime();
+        }
+        lastPeriod = "Passing / Break";
+      }
+
+      const diff = Math.floor((nextEvent.targetTime - now) / 1000);
+      const mins = String(Math.floor(diff / 60)).padStart(2, "0");
+      const secs = String(diff % 60).padStart(2, "0");
+
+      document.getElementById("period-display").innerText = "Passing / Break";
+      document.getElementById("timer-display").innerText = `${mins}:${secs}`;
+      document.getElementById("details-display").innerText = `Next: ${nextEvent.name}`;
+    } else {
+      document.getElementById("period-display").innerText = "School Over";
+      document.getElementById("timer-display").innerText = "00:00";
+      document.getElementById("details-display").innerText = "See you tomorrow!";
+    }
+  }
+
+  setInterval(updateWidget, 1000);
+  updateWidget();
+</script>
+
+</body>
+</html>
